@@ -1,0 +1,2 @@
+year,country,region,icd10_code,mondo_id,disease_label,metric_code,metric_label,value,unit,source_title,source_url,source_page,source_table,data_status,notes
+2025,Russia,Russia,C61,MONDO:0008315,Prostate cancer,patients_under_observation_end_year,Patients under observation at year end,381012,patients,Source title,https://example.org/source.pdf,142,51,observed,Replace with a verified source and value.
