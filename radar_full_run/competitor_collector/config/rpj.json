@@ -1,0 +1,74 @@
+{
+  "indication": "Рак предстательной железы",
+  "indicationCode": "C61",
+  "cohorts": [
+    {
+      "id": "localized_very_high_risk_n1",
+      "name": "Локализованный РПЖ очень высокого риска / N1",
+      "web_search_name": "локализованный рак предстательной железы очень высокого риска N1",
+      "web_search_name_en": "very high risk localized prostate cancer N1",
+      "literature_query": "(\"prostate cancer\" AND (\"very high risk\" OR \"node positive\" OR cN1) AND (localized OR nonmetastatic OR M0))",
+      "notes": "Клиническая когорта по рекомендациям; отдельно проверять зарегистрированное показание конкретного продукта."
+    },
+    {
+      "id": "psa_recurrence",
+      "name": "ПСА-рецидив после радикального лечения",
+      "web_search_name": "биохимический рецидив рака предстательной железы",
+      "web_search_name_en": "prostate cancer biochemical recurrence",
+      "literature_query": "(\"prostate cancer\" AND (\"biochemical recurrence\" OR \"PSA recurrence\") AND (prostatectomy OR radiotherapy))",
+      "notes": "Проверять критерии риска и место энзалутамида по актуальным рекомендациям и инструкции."
+    },
+    {
+      "id": "nmcrpc_high_risk",
+      "name": "нмКРРПЖ высокого риска",
+      "web_search_name": "неметастатический кастрационно-резистентный рак предстательной железы высокого риска",
+      "web_search_name_en": "high risk nonmetastatic castration-resistant prostate cancer",
+      "literature_query": "(nmCRPC OR \"nonmetastatic castration resistant prostate cancer\" OR \"non-metastatic castration-resistant prostate cancer\")",
+      "notes": "По клиническим рекомендациям Минздрава РФ 2026 года; проверить критерии и показания препарата по актуальной инструкции."
+    },
+    {
+      "id": "mhspc",
+      "name": "мГЧРПЖ",
+      "web_search_name": "метастатический гормоночувствительный рак предстательной железы",
+      "web_search_name_en": "metastatic hormone-sensitive prostate cancer",
+      "literature_query": "(mHSPC OR mCSPC OR \"metastatic hormone-sensitive prostate cancer\" OR \"metastatic castration-sensitive prostate cancer\")",
+      "notes": "Метастатический гормоночувствительный рак предстательной железы (mHSPC / mCSPC). Разделять двойные и тройные комбинации, объём опухоли и первичные/рецидивные метастазы."
+    },
+    {
+      "id": "mcrpc",
+      "name": "мКРРПЖ",
+      "web_search_name": "метастатический кастрационно-резистентный рак предстательной железы мКРРПЖ",
+      "web_search_name_en": "metastatic castration-resistant prostate cancer",
+      "literature_query": "(mCRPC OR \"metastatic castration-resistant prostate cancer\")",
+      "notes": "Учитывать линию, предшествующее лечение, биомаркеры и локализацию метастазов."
+    }
+  ],
+  "sources": {
+    "grlsPage": "https://grls.minzdrav.gov.ru/grls.aspx",
+    "priceSearch": "https://pots.minzdrav.gov.ru/public_price_limits",
+    "purchaseSearch44": "https://zakupki.gov.ru/epz/contract/search/results.html?searchString=",
+    "purchaseSearch223": "https://zakupki.gov.ru/epz/contractfz223/search/results.html?searchString=",
+    "purchaseDateFrom": "01.01.2023",
+    "purchaseDateTo": "today",
+    "purchaseRecordsPerPage": 50,
+    "purchaseMaxPagesPerSearch": 1,
+    "guidelines": "https://cr.minzdrav.gov.ru/view-cr/12_4"
+  },
+  "medicines": [
+    { "inn": "Абиратерон", "aliases": ["абиратерона ацетат", "abiraterone"], "cohorts": ["localized_very_high_risk_n1", "mhspc", "mcrpc"] },
+    { "inn": "Энзалутамид", "aliases": ["enzalutamide"], "cohorts": ["psa_recurrence", "nmcrpc_high_risk", "mhspc", "mcrpc"] },
+    { "inn": "Апалутамид", "aliases": ["apalutamide"], "cohorts": ["nmcrpc_high_risk", "mhspc"] },
+    { "inn": "Даролутамид", "aliases": ["darolutamide"], "cohorts": ["nmcrpc_high_risk", "mhspc"] },
+    { "inn": "Доцетаксел", "aliases": ["docetaxel"], "cohorts": ["mhspc", "mcrpc"] },
+    { "inn": "Кабазитаксел", "aliases": ["cabazitaxel"], "cohorts": ["mcrpc"] },
+    { "inn": "Талазопариб", "aliases": ["talazoparib"], "cohorts": ["mcrpc"] },
+    { "inn": "Радия хлорид", "aliases": ["радий-223", "радия хлорид-223", "radium-223", "223ra"], "cohorts": ["mcrpc"] },
+    { "inn": "Гозерелин", "aliases": ["goserelin"], "cohorts": ["nmcrpc_high_risk", "mhspc", "mcrpc"] },
+    { "inn": "Лейпрорелин", "aliases": ["лейпрорелина ацетат", "leuprorelin", "leuprolide"], "cohorts": ["localized_very_high_risk_n1", "nmcrpc_high_risk", "mhspc", "mcrpc"] },
+    { "inn": "Трипторелин", "aliases": ["triptorelin"], "cohorts": ["nmcrpc_high_risk", "mhspc", "mcrpc"] },
+    { "inn": "Бусерелин", "aliases": ["buserelin"], "cohorts": ["localized_very_high_risk_n1", "nmcrpc_high_risk", "mhspc", "mcrpc"] },
+    { "inn": "Дегареликс", "aliases": ["degarelix"], "cohorts": ["localized_very_high_risk_n1", "nmcrpc_high_risk", "mhspc", "mcrpc"] },
+    { "inn": "Лютеций-177-ПСМА", "aliases": ["lutetium 177 psma", "177lu psma"], "cohorts": ["mcrpc"] },
+    { "inn": "Актиний-225-ПСМА", "aliases": ["actinium 225 psma", "225ac psma"], "cohorts": ["mcrpc"] }
+  ]
+}

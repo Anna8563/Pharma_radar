@@ -1,0 +1,14 @@
+{
+  "studies": [
+    {
+      "protocolSection": {
+        "identificationModule": {"nctId": "NCT99999999", "briefTitle": "Synthetic Phase 2 study of Radarexib in mCRPC"},
+        "statusModule": {"overallStatus": "RECRUITING", "lastUpdatePostDateStruct": {"date": "2026-12-01"}},
+        "designModule": {"phases": ["PHASE2"]},
+        "conditionsModule": {"conditions": ["Metastatic Castration-Resistant Prostate Cancer"]},
+        "sponsorCollaboratorsModule": {"leadSponsor": {"name": "Fixture Pharma", "class": "INDUSTRY"}},
+        "armsInterventionsModule": {"interventions": [{"type": "DRUG", "name": "Radarexib"}]}
+      }
+    }
+  ]
+}

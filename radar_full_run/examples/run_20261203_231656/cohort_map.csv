@@ -1,0 +1,8 @@
+﻿molecule;mol_id;cohort_id;n_studies_matched;n_studies_total;evidence_ids;biomarkers;line_hints;status;reviewer;reviewed_at;note
+luxdegalutamide;MOL-0eec957a;mcrpc;2;3;"NCT07047118; NCT07206056";"neuroendocrine (2); PSMA (1)";"prior ARPI (2); prior taxane (1)";confirmed;;;
+luxdegalutamide;MOL-0eec957a;mhspc;2;3;"NCT06991556; NCT07206056";neuroendocrine (2);"prior ARPI (2); prior taxane (1)";confirmed;;;
+luxdegalutamide;MOL-0eec957a;psa_recurrence;2;3;"NCT06991556; NCT07206056";neuroendocrine (2);"prior ARPI (2); prior taxane (1)";confirmed;;;
+Pasritamig;MOL-321a3893;mcrpc;6;8;"NCT04644770; NCT05818683; NCT07082920; NCT07319871; NCT07871435; NCT07945821";"neuroendocrine (5); PSMA (1)";"prior taxane (3); prior ARPI (2); taxane-naive (1)";confirmed;;;
+Pasritamig;MOL-321a3893;mhspc;2;8;"NCT04644770; NCT05818683";neuroendocrine (1);"prior ARPI (1); prior taxane (1); taxane-naive (1)";confirmed;;;
+Xaluritamig;MOL-1dc0eb7f;mcrpc;2;3;"NCT04221542; NCT07737925";"PSMA (2); neuroendocrine (1)";prior ARPI (1);confirmed;;;
+Xaluritamig;MOL-1dc0eb7f;mhspc;2;3;"NCT04221542; NCT07140900";"neuroendocrine (2); PSMA (1)";"prior ARPI (2); prior taxane (1)";confirmed;;;
