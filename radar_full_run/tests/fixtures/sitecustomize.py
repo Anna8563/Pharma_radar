@@ -3,6 +3,7 @@
 import builtins
 import io
 import json
+import os
 import socket
 import urllib.request
 import zipfile
@@ -70,7 +71,8 @@ def grls_archive():
     book.close()
     result = io.BytesIO()
     with zipfile.ZipFile(result, "w") as archive:
-        archive.writestr("registry.xlsx", xlsx.getvalue())
+        archive.writestr("registry-Действующий.xlsx", xlsx.getvalue())
+        archive.writestr("registry-Исключённый.xlsx", xlsx.getvalue())
     return result.getvalue()
 
 
@@ -121,6 +123,8 @@ async def arca_response(query, record_id, search_only, find_packages, trial_sear
 
 
 def review_response(prompt):
+    if os.environ.get("RADAR_TEST_NONINTERACTIVE"):
+        raise AssertionError(f"Unexpected prompt in noninteractive run: {prompt}")
     if prompt.startswith("Номера строк через запятую"):
         answer = "1"
     elif prompt.startswith("Продолжить сбор?"):

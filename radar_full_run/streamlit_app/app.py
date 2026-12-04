@@ -34,6 +34,9 @@ from core.text_utils import unique_clean
 from core.gigachat_client import GigaChatClient, GigaChatError
 from core.llm_matcher import enrich_condition_mapping, should_use_llm
 from core.evidence_assessment import assess_study_for_conditions, assessment_error
+from background_jobs import render_job_sidebar
+from run_workspace import render_run_workspace
+from trial_search import render_trial_search
 from core.regulatory import (
     get_verified_approvals, normalize_regulatory_registry, read_regulatory_upload,
 )
@@ -535,6 +538,19 @@ def main() -> None:
             st.error(f"Не удалось прочитать прогон радара: {exc}")
             st.stop()
     st.set_page_config(page_title=T["page_title"], page_icon="🧬", layout="wide")
+    if not options.radar_db:
+        results_page = "Численность, конкуренты, упаковки и досье"
+        page = st.sidebar.radio(
+            "Раздел", ("Граф показаний", "Поиск исследований", "Карта когорт", results_page),
+        )
+        with st.sidebar:
+            render_job_sidebar()
+        if page == "Поиск исследований":
+            render_trial_search()
+            return
+        if page in {"Карта когорт", results_page}:
+            render_run_workspace(page)
+            return
     st.title(T["title"])
     st.caption(T["subtitle"])
     template_path = BASE_DIR / "data" / "epidemiology_template.csv"

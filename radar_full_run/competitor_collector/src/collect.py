@@ -222,7 +222,7 @@ def parse_xlsx_records(xlsx_bytes):
     return records
 
 
-def collect_grls(config, collected_at):
+def collect_grls(config, collected_at, active_only=False):
     print("ГРЛС: открываю страницу реестра...", flush=True)
     page_html, final_page_url = fetch_text(config["sources"]["grlsPage"])
     download = find_grls_download(page_html, final_page_url)
@@ -238,6 +238,13 @@ def collect_grls(config, collected_at):
         xlsx_files = [name for name in outer_archive.namelist() if name.lower().endswith(".xlsx")]
         if not xlsx_files:
             raise RuntimeError("В ZIP ГРЛС не найдены XLSX-файлы.")
+        if active_only:
+            xlsx_files = [
+                name for name in xlsx_files
+                if Path(name).stem.casefold().rsplit("-", 1)[-1].strip() == "действующий"
+            ]
+            if not xlsx_files:
+                raise RuntimeError("В архиве ГРЛС не найден файл со статусом «Действующий».")
         for file_index, file_name in enumerate(xlsx_files, start=1):
             print("ГРЛС: файл {}/{} — {}".format(file_index, len(xlsx_files), Path(file_name).name), flush=True)
             status = Path(file_name).stem
@@ -636,6 +643,7 @@ def main():
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG, help="JSON-файл направления и списка МНН")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="Папка для выгрузки результатов")
     parser.add_argument("--only-eis", action="store_true", help="Собрать только ЕИС, не перезаписывая файлы других источников")
+    parser.add_argument("--active-grls", action="store_true", help="Читать только файл «Действующий» в архиве ГРЛС")
     args = parser.parse_args()
 
     config = json.loads(args.config.read_text(encoding="utf-8"))
@@ -646,7 +654,7 @@ def main():
     print("Начинаю сбор данных о конкурентах для направления: {}.".format(config["indication"]), flush=True)
     if not args.only_eis:
         try:
-            grls = collect_grls(config, collected_at)
+            grls = collect_grls(config, collected_at, active_only=args.active_grls)
             source_log.append(grls["source"])
         except Exception as error:
             print("ГРЛС: сбор не выполнен — {}".format(error), flush=True)

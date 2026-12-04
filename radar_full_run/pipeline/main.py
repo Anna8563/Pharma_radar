@@ -25,7 +25,7 @@ def run_script(path, *args):
     subprocess.run([sys.executable, str(path), *map(str, args)], check=True)
 
 
-def choose_cohorts(path, molecules, cohorts, include_hypotheses):
+def choose_cohorts(path, molecules, cohorts, include_hypotheses, pairs=None):
     allowed = {"confirmed", "hypothesis"} if include_hypotheses else {"confirmed"}
     with path.open(encoding="utf-8-sig", newline="") as handle:
         rows = [
@@ -36,6 +36,14 @@ def choose_cohorts(path, molecules, cohorts, include_hypotheses):
         ]
     if not rows:
         raise ValueError("Для текущего шорт-листа нет доступных когорт. Проверьте статусы и сохраните CSV.")
+    if pairs:
+        by_pair = {(row["mol_id"].strip(), row["cohort_id"].strip()): row for row in rows}
+        selected = list(dict.fromkeys(map(tuple, pairs)))
+        missing = [f"{mol_id} / {cohort_id}" for mol_id, cohort_id in selected
+                   if (mol_id, cohort_id) not in by_pair]
+        if missing:
+            raise ValueError("Недоступные пары: " + ", ".join(missing))
+        return [by_pair[pair] for pair in selected]
     for index, row in enumerate(rows, 1):
         print(f'{index}. {row["molecule"]} — {cohorts[row["cohort_id"].strip()]} ({row["status"]})')
     while True:
@@ -101,6 +109,12 @@ def main():
     modes.add_argument("--competitors-only", action="store_true",
                         help="Использовать существующую карту когорт и перейти к сбору конкурентов")
     modes.add_argument("--packs-only", action="store_true", help="Рассчитать упаковки по готовой карте когорт")
+    parser.add_argument("--pair", action="append", nargs=2, metavar=("MOL_ID", "COHORT_ID"),
+                        help="Выбрать пару без интерактивного ввода. Можно указать несколько раз.")
+    parser.add_argument("--accept-candidates", action="store_true",
+                        help="Подтвердить список кандидатов без запроса в консоли")
+    parser.add_argument("--active-grls", action="store_true",
+                        help="Читать только файл «Действующий» в архиве ГРЛС")
     parser.add_argument("--pack-days", type=int, default=365, help="Дней непрерывного лечения для расчёта упаковок")
     parser.add_argument("--dossier-input", type=Path, help="Каталог ранее заполненных карточек")
     parser.add_argument("--names", type=Path,
@@ -113,6 +127,10 @@ def main():
         parser.error("--pack-days должен быть положительным.")
     if args.graph_app and not args.graph:
         parser.error("--graph-app используется вместе с --graph MOL_ID.")
+    if args.pair and not (args.competitors_only or args.packs_only):
+        parser.error("--pair используется с --competitors-only или --packs-only.")
+    if args.accept_candidates and not (args.competitors_only and args.pair):
+        parser.error("--accept-candidates используется с --competitors-only и --pair.")
 
     try:
         if args.streamlit_only or args.graph:
@@ -181,7 +199,7 @@ def main():
             print("Оценка численности пациентов по когортам", flush=True)
             write_report(cohort_map, profile, work_dir / "cohort_patients.json", args, molecules)
 
-        for row in choose_cohorts(cohort_map, molecules, cohorts, args.include_hypotheses):
+        for row in choose_cohorts(cohort_map, molecules, cohorts, args.include_hypotheses, args.pair):
             cohort_id = row["cohort_id"].strip()
             if args.packs_only:
                 collect_packs(work_dir, row, cohort_profiles[cohort_id], args.pack_days)
@@ -196,9 +214,11 @@ def main():
             print("Этап 3. Подбор и сбор данных по конкурентам в РФ", flush=True)
             selection = ("--names", args.names) if args.names else ("--query", query)
             pair_ids = ("--mol-id", row["mol_id"], "--cohort-id", row["cohort_id"])
+            review = ("--accept-candidates",) if args.accept_candidates else ()
+            sources = ("--active-grls",) if args.active_grls else ()
             run_script(COLLECTOR / "src" / "run_competitor_pipeline_llm.py",
                        drug, "--config", profile_path, "--runs-dir", work_dir / "competitor_runs",
-                       "--cohort", cohort, "--metrics-dir", work_dir, *pair_ids, *selection)
+                       "--cohort", cohort, "--metrics-dir", work_dir, *pair_ids, *selection, *review, *sources)
             if not args.competitors_only:
                 collect_packs(work_dir, row, cohort_profiles[cohort_id], args.pack_days)
         if args.packs_only:

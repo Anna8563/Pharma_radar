@@ -79,7 +79,7 @@ class PipelineAcceptanceTest(unittest.TestCase):
             competitor_run, = (work / "competitor_runs").glob("run_*")
             competitors = json.loads((competitor_run / "competitors.json").read_text(encoding="utf-8"))
             self.assertEqual((competitors["molId"], competitors["cohortId"]), (row["mol_id"], "mcrpc"))
-            self.assertEqual(competitors["counts"]["grlsRecords"], 1)
+            self.assertEqual(competitors["counts"]["grlsRecords"], 2)
             self.assertEqual(competitors["counts"]["priceRecords"], 1)
             self.assertTrue((competitor_run / "report.html").is_file())
 
@@ -113,10 +113,21 @@ class PipelineAcceptanceTest(unittest.TestCase):
                             ("Patient estimates", "gigachat: estimate"), ("Competitors", "GRLS records"),
                             ("Pack calculations", "Calculated pairs"),
                             ("Pack calculations", "Calculated presentations"), ("Dossiers", "Draft workbooks")):
-                    self.assertEqual(values[key], 1, key)
+                    self.assertEqual(values[key], 2 if key == ("Competitors", "GRLS records") else 1, key)
                 self.assertEqual(values[("Pack calculations", "Source errors")], 0)
             finally:
                 metrics.close()
+            env["RADAR_TEST_NONINTERACTIVE"] = "1"
+            run_python(*common, "--competitors-only", "--pair", row["mol_id"], row["cohort_id"],
+                       "--accept-candidates", "--active-grls")
+            report, = [
+                path for path in (work / "competitor_runs").glob("run_*/report.html")
+                if path.parent != competitor_run
+            ]
+            filtered = json.loads(report.with_name("competitors.json").read_text(encoding="utf-8"))
+            self.assertEqual([item["registryFileStatus"] for item in filtered["grlsProducts"]],
+                             ["registry-Действующий"])
+            self.assertEqual(filtered["counts"]["priceRecords"], 1)
             self.assertFalse((project / "runs").exists())
 
 

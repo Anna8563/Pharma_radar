@@ -60,6 +60,10 @@ def main():
     parser.add_argument("--config", type=Path, help="Профиль сбора с заданным направлением")
     parser.add_argument("--indication", help="Показание для запроса GigaChat и отчёта")
     parser.add_argument("--names", type=Path, help="Готовый JSON для повторного сбора без запроса GigaChat")
+    parser.add_argument("--accept-candidates", action="store_true",
+                        help="Подтвердить список кандидатов без запроса в консоли")
+    parser.add_argument("--active-grls", action="store_true",
+                        help="Читать только файл «Действующий» в архиве ГРЛС")
     parser.add_argument("--runs-dir", type=Path, default=DEFAULT_RUNS, help="Каталог запусков с LLM")
     args = parser.parse_args()
     drug = args.drug.strip()
@@ -109,14 +113,16 @@ def main():
             raw = run_dir / "candidates_raw.json"
             command = [sys.executable, str(SCRIPT_DIR / "suggest_competitors.py"),
                        query, "--output", str(raw)]
+            print("GigaChat: запрашиваю список кандидатов…", flush=True)
             subprocess.run(command, check=True)
             write_json(draft, normalize_candidates(read_names(raw), profile))
 
         if args.names:
             write_json(run_dir / "request.json", metadata)
         print(f"Кандидаты: {json.dumps(read_names(draft), ensure_ascii=False)}")
-        print(f"При необходимости измените и сохраните файл {draft}")
-        while True:
+        if not args.accept_candidates:
+            print(f"При необходимости измените и сохраните файл {draft}")
+        while not args.accept_candidates:
             answer = input("Продолжить сбор? [да/нет]: ").strip().casefold()
             if answer == "нет":
                 print("Сбор не запущен. Список сохранён.")
@@ -132,14 +138,19 @@ def main():
                 print(error)
                 continue
             break
+        else:
+            names = read_names(draft)
+            if not names:
+                raise ValueError("Список кандидатов пуст. Укажите МНН или повторите подбор.")
 
         final_names = run_dir / "candidates_final.json"
         write_json(final_names, names)
         run_profile = run_dir / "collection_profile.json"
         write_json(run_profile, profile)
+        source_options = ("--active-grls",) if args.active_grls else ()
         subprocess.run([
             sys.executable, str(SCRIPT_DIR / "collect_from_candidates.py"),
-            "--config", str(run_profile), "--names", str(final_names), "--output", str(run_dir),
+            "--config", str(run_profile), "--names", str(final_names), "--output", str(run_dir), *source_options,
         ], check=True)
         result_path = run_dir / "competitors.json"
         data = json.loads(result_path.read_text(encoding="utf-8"))

@@ -16,6 +16,7 @@ def main():
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG, help="Исходный профиль сбора")
     parser.add_argument("--output", type=Path, required=True, help="Папка результатов")
     parser.add_argument("--only-eis", action="store_true", help="Собрать только ЕИС")
+    parser.add_argument("--active-grls", action="store_true", help="Читать только файл «Действующий» в архиве ГРЛС")
     args = parser.parse_args()
 
     try:
@@ -43,6 +44,8 @@ def main():
             ]
             if args.only_eis:
                 command.append("--only-eis")
+            if args.active_grls:
+                command.append("--active-grls")
             return subprocess.run(command, check=False).returncode
     except (OSError, ValueError) as error:
         parser.exit(1, f"Ошибка: {error}\n")

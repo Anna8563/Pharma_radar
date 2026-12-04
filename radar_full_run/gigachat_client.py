@@ -119,6 +119,10 @@ class GigaChatClient:
                 "Минцифры. При необходимости укажите путь к официальному CA bundle в "
                 "GIGACHAT_CA_BUNDLE. Не отключайте проверку SSL без крайней необходимости."
             )
+        if isinstance(exc, requests.exceptions.Timeout):
+            return GigaChatError(f"{label}: истекло время ожидания ответа. {exc}")
+        if isinstance(exc, requests.exceptions.ConnectionError):
+            return GigaChatError(f"{label}: не удалось установить сетевое соединение. {exc}")
         return GigaChatError(f"{label}: {exc}")
 
     @staticmethod
