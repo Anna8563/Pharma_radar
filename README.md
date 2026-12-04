@@ -43,6 +43,7 @@ Copy-Item .\.env.example .\.env
 | --- | --- |
 | `trial_discovery/` | Поиск клинических исследований и формирование шорт-листа молекул |
 | `pipeline/` | Запуск полного прогона, карта когорт, оценка численности и сборка досье |
+| `streamlit_app/` | Интерфейс поиска молекул и построения графа показаний |
 | `competitor_collector/src/` | Подбор конкурентов и сбор данных по рынку РФ |
 | `competitor_collector/config/` | Профиль РПЖ |
 | `patient_stats/` | Исходные CSV со статистикой |
@@ -87,15 +88,25 @@ main.py с одним и тем же --work-dir. Первый вызов с --pr
 листы досье и счётчики этапов. Внешние ответы синтетические. Существующие `runs/`, `.env` и
 досье не копируются. Временная копия удаляется после проверки.
 
-## Граф показаний
+## Streamlit и граф показаний
 
-Для графа требуется отдельное приложение Streamlit, которое принимает
-`--radar-db` и `--mol-id`. Установите зависимости приложения в тот Python,
-которым запускаете команду, и передайте путь к `app.py`.
+Из `radar_full_run` установите зависимости интерфейса и запустите его отдельной
+стадией. Молекулу можно ввести в интерфейсе. Для этого режима база прогона не требуется.
 
 ```powershell
-& $python -X utf8 .\pipeline\main.py --graph MOL-0eec957a `
-  --graph-app C:\path\to\graph\app.py --work-dir .\runs\current
+$python = '.\.venv\Scripts\python.exe'
+& $python -m pip install -r .\streamlit_app\requirements.txt
+& $python -X utf8 .\pipeline\main.py --streamlit-only
+```
+
+Откройте адрес из терминала, обычно `http://localhost:8501`. Для функций GigaChat
+приложение читает настройки из `radar_full_run/.env`.
+
+Чтобы открыть конкретную молекулу из существующего прогона, укажите её `MOL_ID`.
+Параметр `--graph-app` позволяет указать альтернативный `app.py`.
+
+```powershell
+& $python -X utf8 .\pipeline\main.py --graph MOL-0eec957a --work-dir .\runs\current
 ```
 
 ## Расчёт упаковок по Arca

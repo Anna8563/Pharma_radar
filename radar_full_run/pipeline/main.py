@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 from datetime import datetime
+from importlib.util import find_spec
 from pathlib import Path
 
 from cohort_patients import add_arguments, write_report
@@ -17,6 +18,7 @@ from stage2_cohort_map import names_from_shortlist
 
 ROOT = Path(__file__).resolve().parent.parent
 COLLECTOR = ROOT / "competitor_collector"
+STREAMLIT_APP = ROOT / "streamlit_app" / "app.py"
 
 
 def run_script(path, *args):
@@ -89,7 +91,8 @@ def main():
     parser.add_argument("--include-hypotheses", action="store_true", help="разрешить выбор когорт со статусом hypothesis")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--graph", metavar="MOL_ID", help="Открыть граф показаний для молекулы из прогона")
-    parser.add_argument("--graph-app", type=Path, help="Путь к app.py отдельно установленного графа")
+    modes.add_argument("--streamlit-only", action="store_true", help="Запустить Streamlit для поиска молекулы")
+    parser.add_argument("--graph-app", type=Path, help="Переопределить путь к app.py для --graph")
     modes.add_argument("--dossiers-only", action="store_true", help="Собрать досье по готовым файлам")
     modes.add_argument("--prepare-only", action="store_true",
                        help="Собрать исследования и карту для проверки")
@@ -108,20 +111,25 @@ def main():
         parser.error("--top и --months должны быть положительными.")
     if args.pack_days < 1:
         parser.error("--pack-days должен быть положительным.")
-    if bool(args.graph) != bool(args.graph_app):
-        parser.error("--graph MOL_ID и --graph-app ПУТЬ передаются вместе.")
+    if args.graph_app and not args.graph:
+        parser.error("--graph-app используется вместе с --graph MOL_ID.")
 
     try:
-        if args.graph:
-            db = args.work_dir.resolve() / "radar.db"
-            if not db.is_file():
-                raise ValueError(f"База прогона не найдена: {db}")
-            app = args.graph_app.resolve()
+        if args.streamlit_only or args.graph:
+            app_args = []
+            if args.graph:
+                db = args.work_dir.resolve() / "radar.db"
+                if not db.is_file():
+                    raise ValueError(f"База прогона не найдена: {db}")
+                app_args.extend(("--", "--radar-db", str(db), "--mol-id", args.graph))
+            app = args.graph_app.resolve() if args.graph_app else STREAMLIT_APP
             if not app.is_file():
                 raise ValueError(f"Приложение графа не найдено: {app}")
+            if find_spec("streamlit") is None:
+                requirements = STREAMLIT_APP.with_name("requirements.txt")
+                raise ValueError(f'Установите зависимости Streamlit: python -m pip install -r "{requirements}"')
             subprocess.run(
-                [sys.executable, "-m", "streamlit", "run", str(app), "--",
-                 "--radar-db", str(db), "--mol-id", args.graph],
+                [sys.executable, "-m", "streamlit", "run", str(app), *app_args],
                 cwd=app.parent, check=True,
             )
             return
