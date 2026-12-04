@@ -18,8 +18,8 @@ Pharma Radar — Этап 1: поиск и мониторинг молекул (
   python radar_stage1.py --condition "prostate cancer" --months 12
   (повторный запуск позже -> появится diff со вторым срезом)
 
-Япония (jRCT), Китай (CDE/ChiCTR), регуляторные события (FDA/PMDA/NMPA) —
-отдельные коннекторы с тем же форматом dict, см. parse_ctgov_study().
+География центров берётся из ClinicalTrials.gov. Данные PMDA, NMPA и китайских
+исследований можно добавить из локальных файлов перед итоговой выгрузкой.
 """
 import argparse
 import datetime as dt
@@ -30,6 +30,7 @@ import sqlite3
 import sys
 from pathlib import Path
 from collections import Counter, defaultdict
+from contextlib import closing
 
 import pandas as pd
 import requests
@@ -110,6 +111,8 @@ def parse_ctgov_study(raw):
     status = p.get("statusModule", {})
     design = p.get("designModule", {})
     nct = ident.get("nctId")
+    locs = p.get("contactsLocationsModule", {}).get("locations", []) or []
+    countries = sorted({l.get("country") for l in locs if l.get("country")})
     interventions = []
     for iv in p.get("armsInterventionsModule", {}).get("interventions", []) or []:
         if iv.get("type") in DRUG_TYPES and not SKIP_NAMES.search(iv.get("name", "")):
@@ -133,6 +136,9 @@ def parse_ctgov_study(raw):
         "conditions": "; ".join(p.get("conditionsModule", {}).get("conditions", []) or []),
         "eligibility": p.get("eligibilityModule", {}).get("eligibilityCriteria"),
         "interventions": interventions,
+        "japan_sites": sum(1 for l in locs if l.get("country") == "Japan"),
+        "china_sites": sum(1 for l in locs if l.get("country") == "China"),
+        "countries": "; ".join(countries),
         "extraction_status": "unverified",  # LLM/эксперт подтверждают позже
     }
 
@@ -223,8 +229,21 @@ CREATE TABLE IF NOT EXISTS molecules(
   mol_id TEXT PRIMARY KEY, canonical_name TEXT, aliases TEXT, dev_codes TEXT,
   is_known_drug INTEGER, review_status TEXT DEFAULT 'не проверено');
 CREATE TABLE IF NOT EXISTS study_molecules(study_id TEXT, mol_id TEXT);
+CREATE TABLE IF NOT EXISTS regulatory_events(
+  source TEXT, event_type TEXT, event_date TEXT, matched_alias TEXT, molecule TEXT,
+  brand_text TEXT, source_file TEXT, loaded_at TEXT);
 CREATE TABLE IF NOT EXISTS alias_links(a TEXT, b TEXT, PRIMARY KEY(a,b));
 """
+
+
+def migrate(con):
+    """Добавляет новые колонки в базу, созданную старой версией скрипта."""
+    cols = {r[1] for r in con.execute("PRAGMA table_info(studies)")}
+    for name, typ in (("japan_sites", "INTEGER"), ("countries", "TEXT"),
+                      ("china_sites", "INTEGER")):
+        if name not in cols:
+            con.execute(f"ALTER TABLE studies ADD COLUMN {name} {typ}")
+    con.commit()
 
 
 def save_snapshot(con, studies, args, since):
@@ -240,11 +259,14 @@ def save_snapshot(con, studies, args, since):
         con.execute("DELETE FROM studies WHERE study_id=?", (s["study_id"],))
         con.execute("DELETE FROM study_interventions WHERE study_id=?", (s["study_id"],))
         con.execute(
-            "INSERT INTO studies VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO studies(study_id,source,source_url,title,status,phases,start_date,"
+            "last_update_post,sponsor,conditions,eligibility,extraction_status,"
+            "first_seen_snapshot,fetched_at,sponsor_class,japan_sites,countries,china_sites) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (s["study_id"], s["source"], s["source_url"], s["title"], s["status"],
              s["phases"], s["start_date"], s["last_update_post"], s["sponsor"],
              s["conditions"], s["eligibility"], s["extraction_status"], first, now,
-             s["sponsor_class"]))
+             s["sponsor_class"], s["japan_sites"], s["countries"], s["china_sites"]))
         for iv in s["interventions"]:
             con.execute("INSERT INTO study_interventions VALUES(?,?,?,?)",
                         (s["study_id"], iv["type"], iv["name"], json.dumps(iv["other_names"])))
@@ -312,8 +334,9 @@ def diff_snapshots(con, snap):
 # --------------------------------------------------------------------------- #
 # 5. Выгрузка
 # --------------------------------------------------------------------------- #
-def export_excel(con, events, path):
-    cand = pd.read_sql_query("""
+def export_excel(con, events, path, *, japan_only=False):
+    scope = "WHERE s.japan_sites > 0" if japan_only else ""
+    cand = pd.read_sql_query(f"""
         SELECT m.mol_id, m.canonical_name AS molecule, m.dev_codes, m.aliases,
                m.is_known_drug, m.review_status,
                COUNT(DISTINCT sm.study_id) AS n_studies,
@@ -321,17 +344,35 @@ def export_excel(con, events, path):
                GROUP_CONCAT(DISTINCT s.sponsor_class) AS sponsor_classes,
                GROUP_CONCAT(DISTINCT s.phases) AS phases,
                GROUP_CONCAT(DISTINCT s.status) AS statuses,
+               COUNT(DISTINCT CASE WHEN s.source='ClinicalTrials.gov' AND s.japan_sites>0 THEN s.study_id END) AS n_japan_studies,
+               COUNT(DISTINCT CASE WHEN s.source='ClinicalTrials.gov' AND s.china_sites>0 THEN s.study_id END) AS n_china_studies,
+               COUNT(DISTINCT CASE WHEN s.source LIKE 'CN-file%' THEN s.study_id END) AS n_cn_file_studies,
                MAX(s.last_update_post) AS last_update
         FROM molecules m
         JOIN study_molecules sm USING(mol_id) JOIN studies s USING(study_id)
+        {scope}
         GROUP BY m.mol_id ORDER BY m.is_known_drug, n_studies DESC""", con)
     for col in ("phases", "statuses", "sponsor_classes"):
         cand[col] = cand[col].map(
             lambda x: ", ".join(sorted(set(str(x).split(",")) - {"None", "nan"})) if x else "")
+    ev = pd.read_sql_query(
+        "SELECT source,event_date,molecule,matched_alias,brand_text,source_file,loaded_at "
+        "FROM regulatory_events ORDER BY event_date DESC", con)
+    ev_jp, ev_cn = ev[ev.source == "PMDA"], ev[ev.source == "NMPA"]
+
+    def latest(evs):
+        def f(a):
+            m = evs[evs.matched_alias.isin(set(json.loads(a)))]
+            return m.event_date.max() if len(m) else ""
+        return f
+    cand["jp_approval_date"] = cand.aliases.map(latest(ev_jp))
+    cand["cn_approval_date"] = cand.aliases.map(latest(ev_cn))
+    cand["cn_only"] = ((cand.n_cn_file_studies > 0) &
+                       (cand.n_cn_file_studies == cand.n_studies)).astype(int)
     studies = pd.read_sql_query(
         "SELECT study_id,title,status,phases,start_date,last_update_post,sponsor,"
-        "conditions,sponsor_class,source_url,extraction_status,first_seen_snapshot,fetched_at "
-        "FROM studies ORDER BY last_update_post DESC", con)
+        "conditions,sponsor_class,source_url,extraction_status,first_seen_snapshot,fetched_at,source,japan_sites,china_sites,countries "
+        f"FROM studies s {scope} ORDER BY last_update_post DESC", con)
     with pd.ExcelWriter(path) as xw:
         industry = cand["sponsor_classes"].str.contains(r"\bINDUSTRY\b", na=False)
         shortlist = cand.loc[cand["is_known_drug"].eq(0) & industry]
@@ -339,7 +380,44 @@ def export_excel(con, events, path):
         cand.to_excel(xw, sheet_name="Кандидаты", index=False)
         studies.to_excel(xw, sheet_name="Исследования", index=False)
         pd.DataFrame(events).to_excel(xw, sheet_name="Изменения", index=False)
+        ev_jp.to_excel(xw, sheet_name="Япония PMDA", index=False)
+        ev_cn.to_excel(xw, sheet_name="Китай NMPA", index=False)
     return len(cand), len(studies)
+
+
+def add_regional_arguments(parser):
+    parser.add_argument("--japan-only", action="store_true", help="только исследования с центрами в Японии")
+    parser.add_argument("--cn-trials", type=Path, help="CSV/XLSX с китайскими исследованиями")
+    parser.add_argument("--cn-condition-re", help="регулярное выражение для показания в китайском файле")
+    parser.add_argument("--pmda-pdf", type=Path, help="PDF-список одобрений PMDA")
+    parser.add_argument("--nmpa-file", type=Path, help="CSV/XLSX с одобрениями NMPA")
+    parser.add_argument("--approval-since", type=dt.date.fromisoformat, help="учитывать одобрения с этой даты")
+
+
+def regional_command_args(args):
+    flags = ["--japan-only"] if args.japan_only else []
+    for option in ("cn_trials", "cn_condition_re", "pmda_pdf", "nmpa_file", "approval_since"):
+        value = getattr(args, option)
+        if value is not None:
+            flags.extend(("--" + option.replace("_", "-"), str(value)))
+    return flags
+
+
+def import_regional_sources(args):
+    db = ["--db", str(args.db)]
+    since = ["--since", args.approval_since.isoformat()] if args.approval_since else []
+    if args.cn_trials:
+        from cn_registry_import import main as import_trials
+        condition = args.cn_condition_re or (
+            "前列腺|prostat" if "prostat" in args.condition.casefold() else re.escape(args.condition)
+        )
+        import_trials(db + ["--file", str(args.cn_trials), "--condition-re", condition])
+    if args.pmda_pdf:
+        from pmda_events import main as import_pmda
+        import_pmda(db + ["--pdf", str(args.pmda_pdf)] + since)
+    if args.nmpa_file:
+        from nmpa_events import main as import_nmpa
+        import_nmpa(db + ["--file", str(args.nmpa_file)] + since)
 
 
 def main(fetcher=fetch_ctgov):
@@ -349,20 +427,37 @@ def main(fetcher=fetch_ctgov):
     ap.add_argument("--phases", nargs="+", default=DEFAULT_PHASES)
     ap.add_argument("--db", default=DB_PATH)
     ap.add_argument("--out", default=DEFAULT_RUN_DIR / "radar_snapshot.xlsx")
+    add_regional_arguments(ap)
     args = ap.parse_args()
+    if args.japan_only and args.cn_trials:
+        ap.error("--japan-only нельзя сочетать с --cn-trials")
+    for path in (args.pmda_pdf, args.cn_trials, args.nmpa_file):
+        if path and not path.is_file():
+            ap.error(f"Файл не найден: {path}")
+    if args.nmpa_file and args.nmpa_file.suffix.lower() not in {".csv", ".xlsx"}:
+        ap.error("Для NMPA требуется CSV или XLSX со строками одобрений.")
 
     since = (dt.date.today() - dt.timedelta(days=30 * args.months)).isoformat()
     studies = [parse_ctgov_study(r) for r in fetcher(args.condition, since, args.phases)]
     studies = [s for s in studies if s["study_id"] and s["interventions"]]
 
+    if args.japan_only:
+        studies = [s for s in studies if s["japan_sites"] > 0]
+        if not studies:
+            print("В выборке нет исследований с японскими центрами.")
+
     Path(args.db).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(args.db)
     con.executescript(SCHEMA)
+    migrate(con)
     snap = save_snapshot(con, studies, args, since)
     rebuild_molecules(con)
-    events = diff_snapshots(con, snap)
-    n_c, n_s = export_excel(con, events, args.out)
+    con.close()
+    import_regional_sources(args)
+    with closing(sqlite3.connect(args.db)) as con:
+        events = diff_snapshots(con, snap)
+        n_c, n_s = export_excel(con, events, args.out, japan_only=args.japan_only)
     update_metrics(Path(args.out).parent, "Stage 1", [
         ("Latest snapshot ID", snap, Path(args.db).name),
         ("Studies in latest snapshot", len({row["study_id"] for row in studies}), Path(args.db).name),
@@ -374,4 +469,5 @@ def main(fetcher=fetch_ctgov):
 
 
 if __name__ == "__main__":
+    sys.modules["radar_stage1"] = sys.modules[__name__]
     main()

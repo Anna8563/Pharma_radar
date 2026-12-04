@@ -14,6 +14,7 @@ from cohort_patients import add_arguments, write_report
 from arca_pack_calculator import calculate_packs, write_result
 from pipeline_metrics import DEFAULT_RUN_DIR, update_pack_metrics
 from stage2_cohort_map import names_from_shortlist
+from trial_discovery.radar_stage1 import add_regional_arguments, regional_command_args
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -119,6 +120,7 @@ def main():
     parser.add_argument("--dossier-input", type=Path, help="Каталог ранее заполненных карточек")
     parser.add_argument("--names", type=Path,
                         help="Готовый JSON со списком МНН для сбора без GigaChat")
+    add_regional_arguments(parser)
     add_arguments(parser)
     args = parser.parse_args()
     if args.top < 1 or args.months < 1:
@@ -179,7 +181,7 @@ def main():
         elif not args.resume_after_review:
             print("Этап 1. Поиск молекул для РПЖ", flush=True)
             run_script(ROOT / "trial_discovery" / "radar_stage1.py", "--months", args.months,
-                       "--db", db, "--out", shortlist)
+                       "--db", db, "--out", shortlist, *regional_command_args(args))
             molecules = {name.strip().casefold() for name in names_from_shortlist(shortlist, args.top)}
             if not molecules:
                 raise ValueError("В шорт-листе нет молекул.")
