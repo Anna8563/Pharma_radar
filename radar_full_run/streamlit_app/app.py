@@ -15,6 +15,11 @@ import streamlit as st
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent
+try:
+    # Loading Streamlit secrets exports top-level values for both clients and subprocesses.
+    st.secrets.get("GIGACHAT_AUTHORIZATION_KEY")
+except FileNotFoundError:
+    pass
 load_dotenv(BASE_DIR / ".env", override=False)
 load_dotenv(BASE_DIR.parent / ".env", override=False)
 
@@ -583,7 +588,7 @@ def main() -> None:
             use_gigachat_mapping = False
             use_evidence_llm = False
             max_evidence_studies = 30
-            st.warning("GigaChat не настроен. Будут учитываться только подтверждённые регистрации из загруженного реестра.")
+            st.warning("Укажите GIGACHAT_AUTHORIZATION_KEY в настройках Secrets приложения или в локальном .env. Будут учитываться только подтверждённые регистрации из загруженного реестра.")
 
         st.divider()
         st.header(T["search_header"])

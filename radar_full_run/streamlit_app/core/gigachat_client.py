@@ -55,10 +55,13 @@ class GigaChatClient:
         self.api_base = (api_base or os.getenv("GIGACHAT_API_BASE", DEFAULT_API_BASE)).rstrip("/")
         self.timeout = timeout
         bundle_path = ca_bundle or os.getenv("GIGACHAT_CA_BUNDLE", "")
-        self.ca_bundle = _resolve_ca_bundle(bundle_path) if bundle_path.strip() else None
         if verify_ssl is None:
             raw_verify = os.getenv("GIGACHAT_VERIFY_SSL", "true").strip().casefold()
             verify_ssl = raw_verify not in {"0", "false", "no", "off"}
+        default_ca = APP_DIR / "certs" / "russian_trusted_root_ca.pem"
+        self.ca_bundle = _resolve_ca_bundle(bundle_path) if bundle_path.strip() else None
+        if self.ca_bundle is None and verify_ssl and default_ca.is_file():
+            self.ca_bundle = str(default_ca)
         self.verify_ssl: bool | str = self.ca_bundle if self.ca_bundle else bool(verify_ssl)
 
         self.session = session or requests.Session()
@@ -109,7 +112,7 @@ class GigaChatClient:
     def get_access_token(self, force_refresh: bool = False) -> str:
         if not self.is_configured:
             raise GigaChatError(
-                "Не задан GIGACHAT_AUTHORIZATION_KEY. Вставьте Authorization key в .env и перезапустите Streamlit."
+                "Укажите GIGACHAT_AUTHORIZATION_KEY в настройках Secrets приложения или в локальном .env."
             )
 
         now = time.time()
