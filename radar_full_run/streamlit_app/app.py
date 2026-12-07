@@ -558,6 +558,12 @@ def main() -> None:
             return
     st.title(T["title"])
     st.caption(T["subtitle"])
+    with st.expander("Как пользоваться"):
+        st.markdown(
+            f"1. Укажите **{T['molecule']}** в боковом меню или используйте молекулу, уже выбранную из прогона.\n"
+            f"2. Нажмите **{T['build']}**.\n"
+            "3. Выберите узел графа, чтобы посмотреть данные по показанию и связанные исследования."
+        )
     template_path = BASE_DIR / "data" / "epidemiology_template.csv"
     regulatory_template_path = BASE_DIR / "data" / "regulatory_indications_template.csv"
     client = get_gigachat_client()
