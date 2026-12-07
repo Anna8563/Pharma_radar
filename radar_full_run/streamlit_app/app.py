@@ -544,9 +544,9 @@ def main() -> None:
             st.stop()
     st.set_page_config(page_title=T["page_title"], page_icon="🧬", layout="wide")
     if not options.radar_db:
-        results_page = "Численность, конкуренты, упаковки и досье"
+        results_page = "Сводка по препарату"
         page = st.sidebar.radio(
-            "Раздел", ("Граф показаний", "Поиск исследований", "Карта когорт", results_page),
+            "Раздел", ("Поиск исследований", "Граф показаний", "Карта когорт", results_page),
         )
         with st.sidebar:
             render_job_sidebar()
